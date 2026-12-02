@@ -1,4 +1,8 @@
 {
   "type": "commonjs",
-  "private": true
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "npx nodemon server.js"
+  }
 }

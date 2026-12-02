@@ -1,12 +1,12 @@
 import { useState, useCallback } from "react";
-import { Sparkles, Loader2, AlertCircle } from "lucide-react";
+import { Sparkles, Loader2, AlertCircle, LogIn } from "lucide-react";
 import { aiClient } from "../../services/aiClient.js";
 import { AIProviderError } from "../../services/aiProvider.js";
 import AIArtworkGallery from "./AIArtworkGallery";
 
 const styles = ["Typography", "Minimal", "Streetwear", "Cartoon", "Vintage", "Abstract", "Artistic"];
 
-export default function GenerateTab({ onAddArtworkToCanvas }) {
+export default function GenerateTab({ onAddArtworkToCanvas, isAuthenticated, wallet, onLogin }) {
   const [prompt, setPrompt] = useState("");
   const [style, setStyle] = useState("Minimal");
   const [placement, setPlacement] = useState("front");
@@ -14,9 +14,20 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
   const [error, setError] = useState(null);
   const [artworks, setArtworks] = useState([]);
   const [selectedArt, setSelectedArt] = useState(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+
+  const canGenerate = isAuthenticated && wallet && wallet.totalAvailable > 0;
 
   const handleGenerate = useCallback(async () => {
+    if (!isAuthenticated) {
+      if (onLogin) onLogin();
+      return;
+    }
     if (!prompt.trim()) return;
+    if (!canGenerate) {
+      setError("Insufficient credits. You need at least 1 credit to generate.");
+      return;
+    }
     setError(null);
     setGenerating(true);
 
@@ -26,6 +37,7 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
         style,
         placement,
         seed: Math.floor(Math.random() * 1000000),
+        idempotencyKey,
       });
 
       const url = URL.createObjectURL(result.blob);
@@ -41,6 +53,7 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
 
       setArtworks(prev => [newArt, ...prev]);
       setSelectedArt(newArt);
+      setIdempotencyKey(crypto.randomUUID());
     } catch (err) {
       if (err instanceof AIProviderError) {
         setError(err.message || "Image generation failed.");
@@ -50,7 +63,7 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
     } finally {
       setGenerating(false);
     }
-  }, [prompt, style, placement]);
+  }, [prompt, style, placement, isAuthenticated, canGenerate, idempotencyKey, onLogin]);
 
   const handleAddToEditor = useCallback((art) => {
     if (onAddArtworkToCanvas) onAddArtworkToCanvas(art);
@@ -59,7 +72,10 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
   const handleGenerateAgain = useCallback(() => {
     setError(null);
     setSelectedArt(null);
+    setIdempotencyKey(crypto.randomUUID());
   }, []);
+
+  const generateDisabled = generating || !prompt.trim() || !isAuthenticated || !canGenerate;
 
   return (
     <section className="space-y-5">
@@ -68,8 +84,39 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
           <Sparkles size={18} className="text-violet-600" />
           <h3 className="font-bold text-sm text-violet-900">Generate Design</h3>
         </div>
+
+        {!isAuthenticated && (
+          <div className="bg-amber-50 rounded-lg p-3 border border-amber-100 mb-4">
+            <div className="flex items-center gap-2 mb-2">
+              <LogIn size={16} className="text-amber-700" />
+              <span className="text-xs font-semibold text-amber-800">Sign in required</span>
+            </div>
+            <p className="text-xs text-amber-700">
+              Please sign in to generate AI artwork. New accounts receive 6 free credits.
+            </p>
+            <button
+              onClick={() => onLogin?.()}
+              className="mt-3 w-full py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition"
+            >
+              Sign in to generate
+            </button>
+          </div>
+        )}
+
+        {isAuthenticated && !canGenerate && wallet && (
+          <div className="bg-red-50 rounded-lg p-3 border border-red-100 mb-4">
+            <div className="flex items-center gap-2 mb-2">
+              <AlertCircle size={16} className="text-red-600" />
+              <span className="text-xs font-semibold text-red-800">Insufficient credits</span>
+            </div>
+            <p className="text-xs text-red-700">
+              You have {wallet.totalAvailable} credit(s) available. You need at least 1 credit to generate.
+            </p>
+          </div>
+        )}
+
         <p className="text-xs text-violet-700 mb-3">
-          Create T-shirt artwork from a text prompt. Free tier: one generation every ~40 seconds. Please wait between attempts.
+          Create T-shirt artwork from a text prompt. Each generation costs 1 credit.
         </p>
 
         <label className="block text-xs font-semibold text-gray-700 mb-1">Prompt</label>
@@ -79,7 +126,7 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
           placeholder="e.g. minimalist mountain logo, vintage sunset, streetwear tiger"
           rows={3}
           className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:ring-2 focus:ring-violet-500 focus:border-violet-500 outline-none disabled:opacity-60"
-          disabled={generating}
+          disabled={generating || !isAuthenticated || !canGenerate}
         ></textarea>
 
         <div className="grid grid-cols-2 gap-3 mt-4">
@@ -90,7 +137,7 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
                 <button
                   key={s}
                   onClick={() => setStyle(s)}
-                  disabled={generating}
+                  disabled={generating || !isAuthenticated || !canGenerate}
                   className={`flex-1 px-2 py-2 rounded-lg text-xs font-medium border transition-all ${
                     style === s
                       ? "bg-violet-600 text-white border-violet-600"
@@ -109,7 +156,7 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
                 <button
                   key={p}
                   onClick={() => setPlacement(p)}
-                  disabled={generating}
+                  disabled={generating || !isAuthenticated || !canGenerate}
                   className={`flex-1 px-2 py-2 rounded-lg text-xs font-medium border transition-all ${
                     placement === p
                       ? "bg-violet-600 text-white border-violet-600"
@@ -125,11 +172,15 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
 
         <button
           onClick={handleGenerate}
-          disabled={generating || !prompt.trim()}
+          disabled={generateDisabled}
           className={`w-full py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
             generating
               ? "bg-gray-200 text-gray-400"
-              : "bg-violet-600 text-white hover:bg-violet-700"
+              : !isAuthenticated
+                ? "bg-gray-200 text-gray-400"
+                : !canGenerate
+                  ? "bg-red-100 text-red-500"
+                  : "bg-violet-600 text-white hover:bg-violet-700"
           }`}
         >
           {generating ? (
@@ -137,6 +188,10 @@ export default function GenerateTab({ onAddArtworkToCanvas }) {
               <Loader2 size={18} className="animate-spin" />
               Generating...
             </span>
+          ) : !isAuthenticated ? (
+            <span>Sign in to generate</span>
+          ) : !canGenerate ? (
+            <span>Insufficient credits</span>
           ) : (
             <span>Generate Design</span>
           )}

@@ -16,6 +16,12 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+backend/.env
+
+# Database files
+*.db
+*.db-wal
+*.db-shm
 
 # Backend
 backend/node_modules

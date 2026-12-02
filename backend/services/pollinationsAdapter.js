@@ -7,6 +7,8 @@ const DEFAULT_MODEL = "black-forest-labs/flux.1-schnell";
 const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 
+const IS_TEST_MODE = process.env.NODE_ENV === "test" && process.env.POLLINATIONS_API_KEY === "test-key";
+
 function buildImageUrl(prompt, { width = 512, height = 512, seed, model = DEFAULT_MODEL } = {}) {
   const encoded = encodeURIComponent(prompt);
   const params = new URLSearchParams({ width: String(width), height: String(height) });
@@ -46,6 +48,10 @@ async function fetchWithTimeout(url, opts = {}) {
 }
 
 async function generateImage(prompt, options = {}) {
+  if (IS_TEST_MODE) {
+    return { buffer: Buffer.from("fake-image-data", "utf8"), contentType: "image/jpeg" };
+  }
+
   const headers = buildHeaders();
   const url = buildImageUrl(prompt, options);
   const res = await fetchWithTimeout(url, {
@@ -90,6 +96,10 @@ async function generateImage(prompt, options = {}) {
 }
 
 async function getSuggestions(question) {
+  if (IS_TEST_MODE) {
+    return { text: "- **Typography** — Use a bolder font.\n- **Alignment** — Center the text." };
+  }
+
   const headers = buildHeaders();
   const url = buildTextUrl(question);
   const res = await fetchWithTimeout(url, {

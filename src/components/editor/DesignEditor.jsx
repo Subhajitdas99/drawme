@@ -13,7 +13,9 @@ import {
   Trash2,
   Download,
   Shirt,
-  Sparkles
+  Sparkles,
+  LogOut,
+  User
 } from "lucide-react";
 
 import useHistory from "../../hooks/useHistory";
@@ -22,6 +24,10 @@ import TypographyPanel from "./TypographyPanel";
 import ProductPreview from "./ProductPreview";
 import GarmentMockup from "./GarmentMockup";
 import AIStudio from "../aiStudio/AIStudio";
+import { AuthProvider } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
+import AuthModal from "../auth/AuthModal";
+import CreditDisplay from "../auth/CreditDisplay";
 
 const shirtColors = [
   { name: "White", value: "#f8f8f5" },
@@ -93,6 +99,9 @@ function constrainObject(object, region) {
 }
 
 export default function DesignEditor() {
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const { user, wallet, isAuthenticated, logout } = useAuth();
+
   const canvasElement = useRef(null);
   const canvasRef = useRef(null);
   const designsRef = useRef({ front: null, back: null });
@@ -445,31 +454,60 @@ export default function DesignEditor() {
   }, [undo, redo]);
 
   return (
-    <div className="min-h-screen bg-[#f7f5ff] text-slate-900">
-      {/* Header */}
-      <header className="h-16 bg-white border-b border-purple-100 px-5 md:px-8 flex items-center justify-between">
-        <a href="/" className="flex items-center gap-2">
-          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-pink-500 text-white flex items-center justify-center font-black">
-            D
-          </span>
-          <span className="text-xl font-black tracking-tight">
-            DRAWME<span className="text-violet-500">.</span>
-          </span>
-        </a>
+    <AuthProvider>
+      <div className="min-h-screen bg-[#f7f5ff] text-slate-900">
+        {/* Header */}
+        <header className="h-16 bg-white border-b border-purple-100 px-5 md:px-8 flex items-center justify-between">
+          <a href="/" className="flex items-center gap-2">
+            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-pink-500 text-white flex items-center justify-center font-black">
+              D
+            </span>
+            <span className="text-xl font-black tracking-tight">
+              DRAWME<span className="text-violet-500">.</span>
+            </span>
+          </a>
 
-        <div className="hidden sm:flex items-center gap-2 text-sm text-gray-500">
-          <Type size={16} className="text-violet-500" />
-          Creative Studio
-        </div>
+          <div className="hidden sm:flex items-center gap-2 text-sm text-gray-500">
+            <Type size={16} className="text-violet-500" />
+            Creative Studio
+          </div>
 
-        <button
-          onClick={exportDesign}
-          className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white px-4 py-2.5 rounded-xl text-sm font-bold transition"
-        >
-          <Download size={17} />
-          Export PNG
-        </button>
-      </header>
+          <div className="flex items-center gap-3">
+            {isAuthenticated && (
+              <div className="hidden sm:flex items-center gap-3 px-3 py-1.5 bg-violet-50 rounded-full text-xs font-semibold text-violet-700 border border-violet-100">
+                <User size={14} className="mr-1" />
+                {user?.email}
+              </div>
+            )}
+            {isAuthenticated ? (
+              <button
+                onClick={() => {
+                  logout();
+                  setAuthModalOpen(false);
+                }}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-violet-600 hover:bg-violet-100 transition"
+              >
+                <LogOut size={16} />
+                Logout
+              </button>
+            ) : (
+              <button
+                onClick={() => setAuthModalOpen(true)}
+                className="px-4 py-2 rounded-lg text-sm font-semibold bg-violet-600 text-white hover:bg-violet-700 transition"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={exportDesign}
+            className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white px-4 py-2.5 rounded-xl text-sm font-bold transition"
+          >
+            <Download size={17} />
+            Export PNG
+          </button>
+        </header>
 
       {/* Editor Heading */}
       <div className="max-w-7xl mx-auto px-5 md:px-8 py-7">
@@ -571,12 +609,30 @@ export default function DesignEditor() {
             </label>
 
             <button
-              onClick={() => setAiStudioOpen(!aiStudioOpen)}
+              onClick={() => {
+                if (!isAuthenticated) {
+                  setAuthModalOpen(true);
+                  return;
+                }
+                setAiStudioOpen(!aiStudioOpen);
+              }}
               className="w-full flex items-center gap-3 p-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition mb-3"
             >
               <Sparkles size={21} />
               AI Studio {aiStudioOpen ? "×" : ""}
             </button>
+
+            {!isAuthenticated && (
+              <div className="w-full mb-3">
+                <p className="text-[10px] text-gray-500 text-center">
+                  Sign in to use AI design generation (6 free credits for new accounts).
+                </p>
+              </div>
+            )}
+
+            {isAuthenticated && wallet && (
+              <CreditDisplay wallet={wallet} />
+            )}
 
             {aiStudioOpen && (
               <div className="w-full mb-3">
@@ -585,6 +641,12 @@ export default function DesignEditor() {
                   side={side}
                   selectedObject={canvas?.getActiveObject() || null}
                   onAddArtworkToCanvas={handleAddAIArtwork}
+                  isAuthenticated={isAuthenticated}
+                  wallet={wallet}
+                  refreshWallet={() => {
+                    // Wallet refresh handled by auth context
+                  }}
+                  onLogin={() => setAuthModalOpen(true)}
                 />
               </div>
             )}
@@ -770,5 +832,8 @@ export default function DesignEditor() {
         </div>
       </div>
     </div>
+
+    <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+  </AuthProvider>
   );
 }

@@ -3,7 +3,7 @@ import { MessageCircle, Sparkles } from "lucide-react";
 import GenerateTab from "./GenerateTab";
 import ImproveTab from "./ImproveTab";
 
-export default function AIStudio({ canvas, side, selectedObject, onAddArtworkToCanvas }) {
+export default function AIStudio({ canvas, side, selectedObject, onAddArtworkToCanvas, isAuthenticated, wallet, onLogin }) {
   const [activeTab, setActiveTab] = useState("generate");
 
   return (
@@ -12,6 +12,14 @@ export default function AIStudio({ canvas, side, selectedObject, onAddArtworkToC
         <h2 className="font-bold text-lg">AI Studio</h2>
         <p className="text-xs text-gray-400">AI-assisted T-shirt design</p>
       </div>
+
+      {!isAuthenticated && (
+        <div className="bg-amber-50 rounded-lg p-3 border border-amber-100 mb-4">
+          <p className="text-xs text-amber-800">
+            Sign in to generate AI artwork. New accounts get 6 free credits.
+          </p>
+        </div>
+      )}
 
       <div className="flex bg-gray-100 rounded-xl p-1 mb-5">
         <button
@@ -39,7 +47,12 @@ export default function AIStudio({ canvas, side, selectedObject, onAddArtworkToC
       </div>
 
       {activeTab === "generate" ? (
-        <GenerateTab onAddArtworkToCanvas={onAddArtworkToCanvas} />
+        <GenerateTab
+          onAddArtworkToCanvas={onAddArtworkToCanvas}
+          isAuthenticated={isAuthenticated}
+          wallet={wallet}
+          onLogin={onLogin}
+        />
       ) : (
         <ImproveTab canvas={canvas} side={side} selectedObject={selectedObject} />
       )}

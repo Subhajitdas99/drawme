@@ -19,9 +19,29 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function getXsrfToken() {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function getHeaders(xsrf = false) {
+  const headers = {};
+  if (xsrf) {
+    const token = getXsrfToken();
+    if (token) headers["X-XSRF-TOKEN"] = token;
+  }
+  return headers;
+}
+
 async function handleResponse(res) {
   const retryAfter = res.headers.get("retry-after");
   const contentType = res.headers.get("content-type") || "";
+
+  if (res.status === 401) {
+    const msg = "Authentication required. Please log in to generate designs.";
+    throw new AIProviderError(msg, { status: res.status, retryAfter: null });
+  }
 
   if (res.status === 402 || res.status === 429) {
     const msg = `Generation limit reached. Please wait before trying again.${retryAfter ? ` Retry after ${retryAfter} seconds.` : ""}`;
@@ -89,7 +109,7 @@ export class AIClient {
     this.base = base;
   }
 
-  async generateImage({ prompt, style, placement, seed }) {
+  async generateImage({ prompt, style, placement, seed, idempotencyKey }) {
     const key = `generate:${prompt}:${style}:${placement}:${seed}`;
     if (inFlight.has(key)) {
       return inFlight.get(key);
@@ -98,8 +118,8 @@ export class AIClient {
     const promise = (async () => {
       const res = await fetchWithRetry(`${this.base}/generate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, style, placement, seed }),
+        headers: { "Content-Type": "application/json", ...getHeaders(true) },
+        body: JSON.stringify({ prompt, style, placement, seed, idempotencyKey }),
       });
 
       const ct = res.headers.get("content-type") || "";
@@ -129,7 +149,7 @@ export class AIClient {
     const promise = (async () => {
       const res = await fetchWithRetry(`${this.base}/suggestions`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getHeaders(true) },
         body: JSON.stringify({ instruction, objectType, dimensions, side }),
       });
 
