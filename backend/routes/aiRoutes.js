@@ -12,6 +12,7 @@ const {
   reserveCredit,
   consumeReservedCredit,
   refundReservedCredit,
+  markProviderCalled,
   getWallet,
   ensureCurrentMonthGranted,
 } = require("../services/creditService");
@@ -63,13 +64,16 @@ router.post("/generate", authenticateToken, validateXsrf, async (req, res) => {
       });
     }
 
+    // Mark that the provider is about to be called (for safe stale reconciliation)
+    markProviderCalled(reservationId);
+
     // Call the AI provider
     let result;
     try {
       result = await handleGenerate({ prompt, style, placement, seed });
     } catch (providerErr) {
       // Provider error - refund the reservation
-      await refundReservedCredit(reservationId);
+      const refundResult = await refundReservedCredit(reservationId);
       refunded = true;
       const status = providerErr.status || 502;
       const wallet = getWallet(req.userId);
@@ -77,6 +81,7 @@ router.post("/generate", authenticateToken, validateXsrf, async (req, res) => {
         error: providerErr.message || "Image generation failed.",
         retryAfter: providerErr.retryAfter || null,
         refunded: true,
+        alreadyRefunded: !!refundResult.alreadyRefunded,
         balance: wallet,
       });
     }

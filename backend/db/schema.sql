@@ -49,19 +49,21 @@ CREATE TABLE IF NOT EXISTS ai_generations (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   request_id TEXT NOT NULL,
-  idempotency_key TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
   status TEXT NOT NULL DEFAULT 'pending',
   model TEXT,
   prompt_metadata TEXT,
   reserved_credit INTEGER NOT NULL DEFAULT 0,
+  monthly_deduction INTEGER NOT NULL DEFAULT 0,
+  bonus_deduction INTEGER NOT NULL DEFAULT 0,
   provider_error_code TEXT,
+  provider_called_at TEXT,
   created_at TEXT NOT NULL,
   completed_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_generations_user_id ON ai_generations(user_id);
 CREATE INDEX IF NOT EXISTS idx_ai_generations_created_at ON ai_generations(created_at);
-CREATE INDEX IF NOT EXISTS idx_ai_generations_idempotency ON ai_generations(idempotency_key);
 CREATE INDEX IF NOT EXISTS idx_ai_generations_status ON ai_generations(status);
 
 -- Monthly grants tracking (to ensure one grant per month per user)
