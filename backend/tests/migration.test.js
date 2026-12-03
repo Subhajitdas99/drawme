@@ -2,7 +2,7 @@
 // Tests schema_version tracking, migration v1, backup, duplicate detection, idempotency
 
 process.env.DATABASE_PATH = ":memory:";
-process.env.JWT_SECRET = "test-secret-key";
+process.env.JWT_SECRET = "test-secret-key-that-is-at-least-32-chars-long";
 
 const fs = require("fs");
 const path = require("path");
@@ -196,9 +196,9 @@ describe("Database Migration System", () => {
 
         const db = reinitWithPath(dbPath);
 
-        // Version should be 1
+        // Version should be 3 (v1 + v2 + v3)
         const version = getCurrentVersion(db);
-        expect(version).toBe(1);
+        expect(version).toBe(3);
 
         // New columns should exist
         expect(columnExists(db, "ai_generations", "monthly_deduction")).toBe(true);
@@ -280,12 +280,12 @@ describe("Database Migration System", () => {
         createOldSchemaDb(dbPath);
 
         let db = reinitWithPath(dbPath);
-        expect(getCurrentVersion(db)).toBe(1);
+        expect(getCurrentVersion(db)).toBe(3);
         db.close();
 
-        // Re-init - should skip migration (already at v1)
+        // Re-init - should skip migration (already at v3)
         db = reinitWithPath(dbPath);
-        expect(getCurrentVersion(db)).toBe(1);
+        expect(getCurrentVersion(db)).toBe(3);
 
         // New columns still exist
         expect(columnExists(db, "ai_generations", "monthly_deduction")).toBe(true);

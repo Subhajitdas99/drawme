@@ -31,7 +31,8 @@ router.post("/register", async (req, res) => {
     const { email, password } = req.body || {};
     const result = await register({ email, password });
     const xsrfToken = crypto.randomBytes(16).toString("hex");
-    res.set("Set-Cookie", [makeXsrfCookie(xsrfToken), makeSessionCookie(result.token)]);
+    const loginResult = await login({ email: result.email, password, req });
+    res.set("Set-Cookie", [makeXsrfCookie(loginResult.xsrfToken), makeSessionCookie(loginResult.token)]);
     res.status(201).json({
       user: { id: result.userId, email: result.email },
       message: "Registration successful. Welcome credits granted.",
@@ -45,7 +46,7 @@ router.post("/register", async (req, res) => {
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body || {};
-    const result = await login({ email, password });
+    const result = await login({ email, password, req });
     res.set("Set-Cookie", [makeXsrfCookie(result.xsrfToken), makeSessionCookie(result.token)]);
     res.json({
       user: { id: result.userId, email: result.email },
@@ -57,8 +58,12 @@ router.post("/login", async (req, res) => {
   }
 });
 
-router.post("/logout", authenticateToken, validateXsrf, (_req, res) => {
-  res.set("Set-Cookie", clearSessionCookie());
+router.post("/logout", authenticateToken, validateXsrf, async (req, res) => {
+  try {
+    await logout(req.sessionJti);
+  } catch {
+  }
+  res.set("Set-Cookie", [clearSessionCookie(), makeXsrfCookie("")]);
   res.json({ ok: true, message: "Logged out." });
 });
 

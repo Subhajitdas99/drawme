@@ -7,7 +7,37 @@ const aiRoutes = require("./routes/aiRoutes");
 const authRoutes = require("./routes/authRoutes");
 const creditRoutes = require("./routes/creditRoutes");
 
+function validateEnv() {
+  const isProd = process.env.NODE_ENV === "production";
+  const requiredVars = ["JWT_SECRET"];
+  const missing = requiredVars.filter((v) => !process.env[v]);
+
+  if (missing.length > 0) {
+    console.error(`[FATAL] Missing required environment variables: ${missing.join(", ")}`);
+    process.exit(1);
+  }
+
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) {
+    console.error("[FATAL] JWT_SECRET must be at least 32 characters long.");
+    process.exit(1);
+  }
+
+  if (isProd) {
+    if (!process.env.FRONTEND_URL) {
+      console.error("[FATAL] FRONTEND_URL is required in production.");
+      process.exit(1);
+    }
+    if (process.env.JWT_SECRET === "your-super-secret-jwt-key-change-in-production") {
+      console.error("[FATAL] Default JWT_SECRET detected. Set a strong random secret in production.");
+      process.exit(1);
+    }
+  }
+}
+
+validateEnv();
+
 const app = express();
+app.set("trust proxy", false);
 const PORT = process.env.PORT || 3001;
 const IS_PROD = process.env.NODE_ENV === "production";
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";

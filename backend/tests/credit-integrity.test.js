@@ -2,7 +2,7 @@
 // Tests atomic transactions, concurrent overspending, refund allocation, stale reconciliation, idempotency
 
 process.env.DATABASE_PATH = ":memory:";
-process.env.JWT_SECRET = "test-secret-key";
+process.env.JWT_SECRET = "test-secret-key-that-is-at-least-32-chars-long";
 process.env.NODE_ENV = "test";
 process.env.POLLINATIONS_API_KEY = "test-key";
 
