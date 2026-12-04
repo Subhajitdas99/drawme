@@ -1,10 +1,25 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Sparkles, Loader2, AlertCircle, LogIn } from "lucide-react";
 import { aiClient } from "../../services/aiClient.js";
 import { AIProviderError } from "../../services/aiProvider.js";
 import AIArtworkGallery from "./AIArtworkGallery";
 
 const styles = ["Typography", "Minimal", "Streetwear", "Cartoon", "Vintage", "Abstract", "Artistic"];
+
+function revokeUrlIfValid(url) {
+  if (url && typeof url === "string" && url.startsWith("blob:")) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore revocation errors
+    }
+  }
+}
+
+function revokeArtworkUrls(artwork) {
+  if (artwork.url) revokeUrlIfValid(artwork.url);
+  if (artwork.blobUrl) revokeUrlIfValid(artwork.blobUrl);
+}
 
 export default function GenerateTab({ onAddArtworkToCanvas, isAuthenticated, wallet, onLogin }) {
   const [prompt, setPrompt] = useState("");
@@ -16,7 +31,28 @@ export default function GenerateTab({ onAddArtworkToCanvas, isAuthenticated, wal
   const [selectedArt, setSelectedArt] = useState(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
+  // Track which artwork is currently displayed in the editor preview
+  const displayedArtRef = useRef(null);
+  // Track which artwork is currently added to editor (so we don't revoke its URL)
+  const editorArtRef = useRef(null);
+
   const canGenerate = isAuthenticated && wallet && wallet.totalAvailable > 0;
+
+  // Revoke URLs for artworks that are no longer referenced
+  const revokeArtworkUrlsIfNeeded = useCallback((artwork) => {
+    // Don't revoke if this artwork is currently displayed in preview
+    if (displayedArtRef.current === artwork) return;
+    // Don't revoke if this artwork is currently in the editor
+    if (editorArtRef.current === artwork) return;
+    revokeArtworkUrls(artwork);
+  }, []);
+
+  // Cleanup all tracked URLs on unmount
+  useEffect(() => {
+    return () => {
+      artworks.forEach(revokeArtworkUrls);
+    };
+  }, [artworks]);
 
   const handleGenerate = useCallback(async () => {
     if (!isAuthenticated) {
@@ -66,13 +102,39 @@ export default function GenerateTab({ onAddArtworkToCanvas, isAuthenticated, wal
   }, [prompt, style, placement, isAuthenticated, canGenerate, idempotencyKey, onLogin]);
 
   const handleAddToEditor = useCallback((art) => {
-    if (onAddArtworkToCanvas) onAddArtworkToCanvas(art);
+    if (onAddArtworkToCanvas) {
+      editorArtRef.current = art;
+      onAddArtworkToCanvas(art);
+    }
   }, [onAddArtworkToCanvas]);
 
   const handleGenerateAgain = useCallback(() => {
     setError(null);
+    // Revoke the currently selected artwork since we're generating a new one
+    if (selectedArt) {
+      revokeArtworkUrlsIfNeeded(selectedArt);
+    }
     setSelectedArt(null);
     setIdempotencyKey(crypto.randomUUID());
+  }, [selectedArt, revokeArtworkUrlsIfNeeded]);
+
+  const handleRemoveArtwork = useCallback((artworkToRemove) => {
+    setArtworks(prev => {
+      const artwork = prev.find(a => a.id === artworkToRemove.id);
+      if (artwork) {
+        revokeArtworkUrlsIfNeeded(artwork);
+      }
+      return prev.filter(a => a.id !== artworkToRemove.id);
+    });
+    if (selectedArt?.id === artworkToRemove.id) {
+      setSelectedArt(null);
+    }
+  }, [revokeArtworkUrlsIfNeeded, selectedArt?.id]);
+
+  const handleSelectArtwork = useCallback((artwork) => {
+    // Update displayed artwork reference
+    displayedArtRef.current = artwork;
+    setSelectedArt(artwork);
   }, []);
 
   const generateDisabled = generating || !prompt.trim() || !isAuthenticated || !canGenerate;
@@ -239,8 +301,9 @@ export default function GenerateTab({ onAddArtworkToCanvas, isAuthenticated, wal
 
       <AIArtworkGallery
         artworks={artworks}
-        onSelect={setSelectedArt}
+        onSelect={handleSelectArtwork}
         onAddToEditor={handleAddToEditor}
+        onRemove={handleRemoveArtwork}
         selectedId={selectedArt?.id}
       />
     </section>

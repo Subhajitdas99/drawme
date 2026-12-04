@@ -22,6 +22,22 @@ function validateEnv() {
     process.exit(1);
   }
 
+  // Pollinations API key validation
+  const pollinationsKey = process.env.POLLINATIONS_API_KEY;
+  if (isProd) {
+    if (!pollinationsKey) {
+      console.error("[FATAL] POLLINATIONS_API_KEY is required in production.");
+      process.exit(1);
+    }
+    if (pollinationsKey === "test-key") {
+      console.error("[FATAL] Test POLLINATIONS_API_KEY detected in production. Set a valid production key.");
+      process.exit(1);
+    }
+  } else if (!pollinationsKey) {
+    // Development: warn but don't fail (test mode uses mock)
+    console.warn("[WARN] POLLINATIONS_API_KEY not set. AI generation will use mock mode. Set POLLINATIONS_API_KEY for real API calls.");
+  }
+
   if (isProd) {
     if (!process.env.FRONTEND_URL) {
       console.error("[FATAL] FRONTEND_URL is required in production.");

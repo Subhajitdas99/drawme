@@ -1,6 +1,6 @@
-import { X, Image, Sparkles, Plus } from "lucide-react";
+import { X, Image, Sparkles, Plus, Trash2 } from "lucide-react";
 
-export default function AIArtworkGallery({ artworks, onSelect, onAddToEditor, loading, selectedId }) {
+export default function AIArtworkGallery({ artworks, onSelect, onAddToEditor, onRemove, loading, selectedId }) {
   return (
     <section className="mt-6 border-t border-gray-200 pt-6">
       <h3 className="font-bold text-sm mb-3 flex items-center gap-2">
@@ -54,6 +54,14 @@ export default function AIArtworkGallery({ artworks, onSelect, onAddToEditor, lo
               className="p-1.5 rounded-lg text-violet-600 hover:bg-violet-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Sparkles size={16} />
+            </button>
+            <button
+              onClick={() => onRemove(art)}
+              disabled={loading}
+              aria-label="Remove artwork"
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Trash2 size={16} />
             </button>
           </div>
         </div>

@@ -110,7 +110,9 @@ export class AIClient {
   }
 
   async generateImage({ prompt, style, placement, seed, idempotencyKey }) {
-    const key = `generate:${prompt}:${style}:${placement}:${seed}`;
+    // Deduplication key includes all generation-affecting parameters
+    // Using idempotencyKey ensures distinct requests are not merged
+    const key = `generate:${prompt}:${style}:${placement}:${seed}:${idempotencyKey}`;
     if (inFlight.has(key)) {
       return inFlight.get(key);
     }

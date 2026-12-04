@@ -1,5 +1,9 @@
 const crypto = require("crypto");
 const { initDb, closeDb } = require("../db/init");
+const {
+  logCreditConsumed,
+  logCreditRefunded,
+} = require("./logger");
 
 const MONTHLY_CREDITS = 3;
 const SIGNUP_BONUS_CREDITS = 3;
@@ -402,6 +406,8 @@ function consumeReservedCredit(reservationId, status = "succeeded") {
         );
       }
 
+      logCreditConsumed(reservationId, gen.user_id, gen.monthly_deduction, gen.bonus_deduction);
+
       return {
         reservationId,
         status,
@@ -413,7 +419,7 @@ function consumeReservedCredit(reservationId, status = "succeeded") {
   }
 }
 
-function refundReservedCredit(reservationId) {
+function refundReservedCredit(reservationId, reason = "provider_error") {
   const database = getDb();
   const now = nowIso();
 
@@ -469,14 +475,16 @@ function refundReservedCredit(reservationId) {
         )
         .run(now, reservationId);
 
-        return {
-          reservationId,
-          status: "refunded",
-          refundedAmount: gen.reserved_credit,
-          monthlyRefunded: monthlyDeduction,
-          bonusRefunded: bonusDeduction,
-          alreadyRefunded: false,
-        };
+      logCreditRefunded(reservationId, gen.user_id, gen.reserved_credit, monthlyDeduction, bonusDeduction, reason);
+
+      return {
+        reservationId,
+        status: "refunded",
+        refundedAmount: gen.reserved_credit,
+        monthlyRefunded: monthlyDeduction,
+        bonusRefunded: bonusDeduction,
+        alreadyRefunded: false,
+      };
     });
   } finally {
   }
@@ -519,6 +527,24 @@ function reconcileStaleReservations(maxAgeMs = STALE_RESERVATION_MAX_AGE_MS) {
     } catch {
     }
   }
+
+  // Also reconcile provider_succeeded_credit_pending that are very old (e.g., > 24h)
+  // These are generations where provider succeeded but credit consumption failed
+  // They should NOT be refunded - they need manual intervention
+  const veryOldCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const pendingCredit = database
+    .prepare(
+      "SELECT id FROM ai_generations WHERE status = 'provider_succeeded_credit_pending' AND created_at < ?"
+    )
+    .all(veryOldCutoff);
+
+  for (const row of pendingCredit) {
+    console.warn(
+      `[RECONCILIATION] Generation ${row.id} has been in provider_succeeded_credit_pending for >24h. Manual intervention required.`
+    );
+    // Do NOT auto-refund - these need manual review
+  }
+
   return reconciled;
 }
 
