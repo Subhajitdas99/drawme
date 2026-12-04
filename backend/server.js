@@ -6,6 +6,7 @@ const cookieParser = require("cookie-parser");
 const aiRoutes = require("./routes/aiRoutes");
 const authRoutes = require("./routes/authRoutes");
 const creditRoutes = require("./routes/creditRoutes");
+const { logReconciliationFailure } = require("./services/logger");
 
 function validateEnv() {
   const isProd = process.env.NODE_ENV === "production";
@@ -75,10 +76,73 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "drawme-backend" });
 });
 
+// 404 handler for unmatched routes
+app.use((_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+// Global error middleware - must be last
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  // Log sanitized error information
+  const safeError = {
+    message: err?.message || "Internal server error",
+    status: err?.status || 500,
+    // Do not log stack traces, secrets, cookies, or internal details in production
+    ...(!IS_PROD && { stack: err?.stack }),
+  };
+  console.error("[ERROR]", JSON.stringify(safeError));
+
+  const status = err?.status || 500;
+  const message = IS_PROD ? "Internal server error" : (err?.message || "Internal server error");
+  res.status(status).json({ error: message });
+});
+
 module.exports = app;
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  // Process crash protection - only in production bootstrap layer
+  let isShuttingDown = false;
+
+  function gracefulShutdown(signal) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[SHUTDOWN] Received ${signal}, starting graceful shutdown...`);
+
+    // Stop accepting new connections
+    server.close(() => {
+      console.log("[SHUTDOWN] HTTP server closed");
+      // Close database connections if available
+      const { closeDb } = require("./db/init");
+      try {
+        closeDb();
+        console.log("[SHUTDOWN] Database connections closed");
+      } catch (dbErr) {
+        console.error("[SHUTDOWN] Error closing database:", dbErr.message);
+      }
+      process.exit(0);
+    });
+
+    // Force exit after 10 seconds
+    setTimeout(() => {
+      console.error("[SHUTDOWN] Force exit after timeout");
+      process.exit(1);
+    }, 10000);
+  }
+
+  process.on("uncaughtException", (err) => {
+    console.error("[FATAL] uncaughtException:", err?.message || err);
+    if (!IS_PROD) console.error(err?.stack);
+    gracefulShutdown("uncaughtException");
+  });
+
+  process.on("unhandledRejection", (reason) => {
+    console.error("[FATAL] unhandledRejection:", reason?.message || reason);
+    if (!IS_PROD) console.error(reason?.stack);
+    gracefulShutdown("unhandledRejection");
+  });
+
+  const server = app.listen(PORT, () => {
     console.log(`Drawme backend listening on http://localhost:${PORT}`);
   });
 }

@@ -98,7 +98,7 @@ function constrainObject(object, region) {
   object.setCoords();
 }
 
-export default function DesignEditor() {
+function DesignEditorContent() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const { user, wallet, isAuthenticated, logout } = useAuth();
 
@@ -454,7 +454,7 @@ export default function DesignEditor() {
   }, [undo, redo]);
 
   return (
-    <AuthProvider>
+    <>
       <div className="min-h-screen bg-[#f7f5ff] text-slate-900">
         {/* Header */}
         <header className="h-16 bg-white border-b border-purple-100 px-5 md:px-8 flex items-center justify-between">
@@ -834,6 +834,14 @@ export default function DesignEditor() {
     </div>
 
     <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
-  </AuthProvider>
+    </>
+  );
+}
+
+export default function DesignEditor() {
+  return (
+    <AuthProvider>
+      <DesignEditorContent />
+    </AuthProvider>
   );
 }

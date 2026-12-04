@@ -36,3 +36,6 @@ backend/node_modules
 *.njsproj
 *.sln
 *.sw?
+
+# Local database backups
+backend/*.db.backup-*
